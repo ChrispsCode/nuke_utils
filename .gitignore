@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# pyenv
+.venv/
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Mac
+.DS_Store
+.AppleDouble
+tab_stats.dat
+
+# Linux
+.directory
+
+# VSCode
+.vscode/
+
+# Nuke
+*.nk~
+*.nk.bak
+
+# Other
+*.dat
+.idea
