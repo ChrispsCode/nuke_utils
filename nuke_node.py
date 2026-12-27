@@ -219,6 +219,7 @@ class NukeNode:
 
     store_knob_name: str = 'store_knob'
     store_knob_tab: str | None = 'storage_tab'
+    store_base64: bool = False  # format for new storage knobs, False for readable text
 
     def __init__(self, node: nuke.Node, prefs: NukePrefs | None = None):
         """
@@ -376,11 +377,12 @@ class NukeNode:
         self.y = (self.y // self.grid_y + 1) * self.grid_y
 
     # ---------------------------------------------------------------------------
-    # Node data storage (Generic)
+    # Node data storage (Generic) - Dicts only, for now
     # ---------------------------------------------------------------------------
 
     def store_data(self, data: dict, knob_name: str | None = None,
-                   tab_name: str | None = None, hide: bool = True, lock: bool = False):
+                   tab_name: str | None = None, hide: bool = True, lock: bool = False,
+                   use_base64: bool | None = None):
         """
         Store a dict on the node in a hidden knob.
 
@@ -389,15 +391,19 @@ class NukeNode:
         knob to the node's existing user tab (Nuke makes a visible 'User' tab if
         there isn't one).
 
-        The knob is stored as base64 JSON, so it can hold any JSON-serializable
-        data.
+        The knob can hold any JSON-serializable data. `use_base64` False stores it as
+        readable JSON, but falls back to base64 if the data holds characters Nuke would
+        corrupt on load (see node_storage). None keeps the knob's current format, or
+        uses the class's store_base64 if the knob is new or empty.
         """
         knob_name = knob_name or self.store_knob_name
         tab_name = tab_name or self.store_knob_tab
 
         # Only creates if the knob is missing:
         node_storage.create_hidden_store_knobs(self.node, knob_name, tab_name, hide, lock)
-        node_storage.save_dict_to_knob(self.node, knob_name, data)
+        if use_base64 is None and not self.node[knob_name].value():
+            use_base64 = self.store_base64
+        node_storage.save_dict_to_knob(self.node, knob_name, data, use_base64)
 
     def get_data(self, knob_name: str | None = None) -> dict:
         """Load the storage knobs data, raises if the knob is missing (use the data property to avoid the error)."""
@@ -409,6 +415,15 @@ class NukeNode:
     def update_data(self, **values):
         """Merge the given keys into the stored data."""
         self.data = {**self.data, **values}
+
+    def make_data_readable(self, knob_name: str | None = None) -> bool:
+        """
+        Convert the stored data from base64 to readable JSON, if Nuke can load it safely.
+
+        Returns True if the data is now readable, including if it already was. Returns False
+        and changes nothing if it has to stay base64, or there's no data.
+        """
+        return node_storage.make_knob_readable(self.node, knob_name or self.store_knob_name)
 
     @property
     def data(self):
