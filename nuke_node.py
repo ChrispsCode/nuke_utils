@@ -408,6 +408,12 @@ class NukeNode:
     def snap_down(self):
         self.y = (self.y // self.grid_y + 1) * self.grid_y
 
+    def select(self):
+        self.setSelected(True)
+
+    def deselect(self):
+        self.setSelected(False)
+
     # ---------------------------------------------------------------------------
     # Node data storage (Generic) - Dicts only, for now
     # ---------------------------------------------------------------------------
