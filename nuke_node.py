@@ -13,6 +13,10 @@ Setters include:
 Methods include:
     - snap(): snap the node to the nearest grid point
     - step_left/right/up/down(): move the node by one grid unit in the given direction
+
+NukeBackdrop & NukeGroup:
+Subclasses of NukeNode that add the extra setters and functionality for those particular
+node classes. Can be called directly or done automatically when called through NukeNode.
 """
 from __future__ import annotations
 
@@ -157,6 +161,12 @@ class NukeNodes:
     def __getitem__(self, index):
         return self.nodes[index]
 
+    def __repr__(self) -> str:
+        return repr(self.nodes)
+
+    def __str__(self) -> str:
+        return str([str(n) for n in self.nodes]).replace("'", '')
+    
     def autoplace_snap(self, backdrops: bool = False):
         """
         Snap all the wrapped nodes to the grid, then move any that overlap to a free space.
@@ -215,11 +225,26 @@ class NukeNodes:
 class NukeNode:
     """
     Wraps an nuke.Node to provide helpers to manipulate it while maintaining the original API.
+    There are special subclasses for Backdrops and Groups that get applied automatically on __new__.
     """
 
     store_knob_name: str = 'store_knob'
     store_knob_tab: str | None = 'storage_tab'
     store_base64: bool = False  # format for new storage knobs, False for readable text
+
+    def __new__(cls, node=None, prefs=None):  # node=None so copy() works
+        """Return the specialised wrapper for the node's class, if there is one."""
+        if cls is NukeNode and isinstance(node, nuke.Node):
+
+            # All available sub class wrappers get mapped to their node classes here:
+            wrappers: dict[str, type] = {  # 'node class': wrapper
+                'BackdropNode': NukeBackdrop,
+                'Group': NukeGroup,
+                'LiveGroup': NukeGroup,
+            }
+
+            cls = wrappers.get(node.Class(), cls)
+        return super().__new__(cls)
 
     def __init__(self, node: nuke.Node, prefs: NukePrefs | None = None):
         """
@@ -268,13 +293,20 @@ class NukeNode:
         name = self._full_name()
         if name == '<deleted>':
             return "NukeNode(<deleted>)"
-        return f"NukeNode(nuke.toNode({name!r}))"
+        return f"{type(self).__name__}(nuke.toNode({name!r}))"
 
     def __str__(self):
-        return f"NukeNode({self._full_name()})"
+        return f"{type(self).__name__}({self._full_name()})"
 
     def __bool__(self):  # always true because of the catch in __init__, but this is here for completeness
         return self.node is not None
+
+    def __setattr__(self, name, value):
+        """Raise on unknown names, so typos don't silently do nothing."""
+        # # node and _prefs are set in __init__, so the class itself doesn't have them.
+        if name not in ('node', '_prefs') and not hasattr(type(self), name):
+            raise AttributeError(f"{type(self).__name__} has no settable property {name!r}")
+        super().__setattr__(name, value)
 
     @classmethod
     def create_node(cls, *args, **kwargs):
@@ -441,3 +473,57 @@ class NukeNode:
             tab_name = self.store_knob_tab
         
         node_storage.delete_hidden_store_knobs(self.node, knob_name, tab_name)
+
+
+class NukeBackdrop(NukeNode):
+    @property
+    def w(self) -> int:
+        return int(self.node['bdwidth'].value())
+
+    @w.setter
+    def w(self, value):
+        self.node['bdwidth'].setValue(int(value))
+
+    @property
+    def h(self) -> int:
+        return int(self.node['bdheight'].value())
+
+    @h.setter
+    def h(self, value):
+        self.node['bdheight'].setValue(int(value))
+
+    @property
+    def corner_tl(self) -> tuple[int, int]:  # top left corner
+        return self.node.xpos(), self.node.ypos()
+
+    @corner_tl.setter
+    def corner_tl(self, value):
+        self.node.setXYpos(*map(int, value))
+
+    @property
+    def corner_br(self) -> tuple[int, int]:  # bottom right corner
+        return self.node.xpos() + self.w, self.node.ypos() + self.h
+
+    @corner_br.setter
+    def corner_br(self, value):
+        self.node['bdwidth'].setValue(int(value[0] - self.xpos()))
+        self.node['bdheight'].setValue(int(value[1] - self.ypos()))
+
+
+class NukeGroup(NukeNode):
+    node: nuke.Group  # narrows the type for Pylance, does nothing at runtime
+
+    def __enter__(self):
+        self.node.begin()
+        return self
+
+    def __exit__(self, *exc):
+        self.node.end()
+
+    def toInternalNode(self, node_name) -> NukeNode | None:
+        n = self.node.node(node_name)
+        if isinstance(n, nuke.Node):
+            return NukeNode(n)
+
+    def nodes(self):
+        return NukeNodes(self.node.nodes())
