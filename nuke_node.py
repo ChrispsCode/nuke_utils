@@ -520,10 +520,16 @@ class NukeGroup(NukeNode):
     def __exit__(self, *exc):
         self.node.end()
 
-    def toInternalNode(self, node_name) -> NukeNode | None:
+    def internalNode(self, node_name) -> NukeNode | None:
         n = self.node.node(node_name)
         if isinstance(n, nuke.Node):
             return NukeNode(n)
 
-    def nodes(self):
+    def internalNodes(self, class_filter: str | None = None) -> NukeNodes:
+        if class_filter is not None:
+            nodes = []
+            for node in self.node.nodes():
+                if node.Class() == class_filter:
+                    nodes.append(node)
+            return NukeNodes(nodes)
         return NukeNodes(self.node.nodes())
