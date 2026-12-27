@@ -21,6 +21,8 @@ from collections.abc import Iterable
 
 import nuke
 
+from . import node_storage
+
 
 Rect = tuple[int, int, int, int]  # left, top, right, bottom
 
@@ -215,6 +217,9 @@ class NukeNode:
     Wraps an nuke.Node to provide helpers to manipulate it while maintaining the original API.
     """
 
+    store_knob_name: str = 'store_knob'
+    store_knob_tab: str | None = 'storage_tab'
+
     def __init__(self, node: nuke.Node, prefs: NukePrefs | None = None):
         """
         `prefs` is an optional shared preferences cache. Without it, the node looks up its own.
@@ -369,3 +374,55 @@ class NukeNode:
 
     def snap_down(self):
         self.y = (self.y // self.grid_y + 1) * self.grid_y
+
+    # ---------------------------------------------------------------------------
+    # Node data storage (Generic)
+    # ---------------------------------------------------------------------------
+
+    def store_data(self, data: dict, knob_name: str | None = None,
+                   tab_name: str | None = None, hide: bool = True, lock: bool = False):
+        """
+        Store a dict on the node in a hidden knob.
+
+        The knob is created if it doesn't exist. Names default to the class's
+        store_knob_name and store_knob_tab. Set store_knob_tab to None to add the
+        knob to the node's existing user tab (Nuke makes a visible 'User' tab if
+        there isn't one).
+
+        The knob is stored as base64 JSON, so it can hold any JSON-serializable
+        data.
+        """
+        knob_name = knob_name or self.store_knob_name
+        tab_name = tab_name or self.store_knob_tab
+
+        # Only creates if the knob is missing:
+        node_storage.create_hidden_store_knobs(self.node, knob_name, tab_name, hide, lock)
+        node_storage.save_dict_to_knob(self.node, knob_name, data)
+
+    def get_data(self, knob_name: str | None = None) -> dict:
+        """Load the storage knobs data, raises if the knob is missing (use the data property to avoid the error)."""
+        knob = self.node.knob(knob_name or self.store_knob_name)
+        if knob is None:
+            raise ValueError(f"Store knob not found on {self._full_name()}")
+        return node_storage.read_dict_from_knob(self.node, knob_name or self.store_knob_name)
+
+    def update_data(self, **values):
+        """Merge the given keys into the stored data."""
+        self.data = {**self.data, **values}
+
+    @property
+    def data(self):
+        """Return the node's storage data or {}"""
+        return node_storage.read_dict_from_knob(self.node, self.store_knob_name)
+
+    @data.setter
+    def data(self, data):
+        self.store_data(data)
+
+    def delete_data(self, knob_name: str | None=None, tab_name: str | None = None):
+        """Deletes the storage knob and the tab, if given or is the default."""
+        knob_name = knob_name or self.store_knob_name
+        if tab_name is None and knob_name == self.store_knob_name:
+            tab_name = self.store_knob_tab
+        
+        node_storage.delete_hidden_store_knobs(self.node, knob_name, tab_name)
