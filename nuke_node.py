@@ -171,7 +171,7 @@ class NukeNodes:
         """
         Snap all the wrapped nodes to the grid, then move any that overlap to a free space.
 
-        Backdrops are left where they are, unless `backdrops` is True, which snaps them too.
+        Backdrops are left where they are, unless `backdrops` is True.
         """
         for node in self.nodes:
             if not backdrops and node.Class() == 'BackdropNode':
@@ -220,6 +220,22 @@ class NukeNodes:
             if offset:
                 last_offsets[rect] = offset
                 raw_node.setXpos(left + offset)
+
+    def step_left(self):
+        for node in self.nodes:
+            node.step_left()
+
+    def step_right(self):
+        for node in self.nodes:
+            node.step_right()
+
+    def step_down(self):
+        for node in self.nodes:
+            node.step_down()
+
+    def step_up(self):
+        for node in self.nodes:
+            node.step_up()
 
 
 class NukeNode:
