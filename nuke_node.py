@@ -168,14 +168,17 @@ class NukeNodes:
     def __str__(self) -> str:
         return str([str(n) for n in self.nodes]).replace("'", '')
     
-    def autoplace_snap(self, backdrops: bool = False):
+    def autoplace_snap(self, backdrops: bool = False, stickynotes: bool | None = None):
         """
         Snap all the wrapped nodes to the grid, then move any that overlap to a free space.
 
         Backdrops are left where they are, unless `backdrops` is True.
         """
+        stickynotes = backdrops if stickynotes is None else stickynotes
         for node in self.nodes:
             if not backdrops and node.Class() == 'BackdropNode':
+                continue
+            if not stickynotes and node.Class() == 'StickyNote':
                 continue
             node.snap()
         self.move_overlapping_nodes()
