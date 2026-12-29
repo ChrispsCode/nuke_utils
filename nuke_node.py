@@ -21,7 +21,8 @@ node classes. Can be called directly or done automatically when called through N
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
+from contextlib import contextmanager
 
 import nuke
 
@@ -237,6 +238,13 @@ class NukeNodes:
         for node in self.nodes:
             node.step_up()
 
+    def select(self):
+        for node in self.nodes:
+            node.select()
+
+    def deselect(self):
+        for node in self.nodes:
+            node.deselect()
 
 class NukeNode:
     """
@@ -555,3 +563,24 @@ class NukeGroup(NukeNode):
                     nodes.append(node)
             return NukeNodes(nodes)
         return NukeNodes(self.node.nodes())
+
+
+@contextmanager
+def undo_block(label: str) -> Generator[None, None, None]:
+    # # Not `with nuke.Undo(label)`, which Nuke 17 doesn't accept.
+    nuke.Undo.begin(label)
+    try:
+        yield
+    finally:
+        nuke.Undo.end()
+
+
+def dependents(node: NukeNode) -> list[tuple[nuke.Node, int]]:
+    """Every (node, input number) plugged into this node."""
+    found = node.dependent(nuke.INPUTS | nuke.HIDDEN_INPUTS, forceEvaluate=False)
+    return [(other, i) for other in found for i in range(other.inputs()) if other.input(i) == node.node]
+
+
+def reconnect(wires: Iterable[tuple[nuke.Node, int]], node: nuke.Node | None) -> None:
+    for other, index in wires:
+        other.setInput(index, node)
